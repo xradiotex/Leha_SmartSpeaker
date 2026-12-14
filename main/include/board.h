@@ -55,15 +55,17 @@ constexpr int AUDIO_SAMPLE_RATE = 48000; // выход
 constexpr int MIC_SAMPLE_RATE   = 16000; // вход (для голоса)
 
 // TPA3116D2 имеет минимальное усиление 20 дБ (×10), а PCM5102A выдаёт
-// до 2.1 Вrms на 0 dBFS. Стартовый уровень 0.3 предохраняет от клиппинга.
-constexpr float AUDIO_DEFAULT_VOLUME = 0.30f;
+// до 2.1 Вrms на 0 dBFS. При 3S (12.6 В) усилитель способен на ~16 Вт/канал,
+// поэтому стартовый уровень снижен до 0.20; PLIMIT обязателен (~5 Вт).
+constexpr float AUDIO_DEFAULT_VOLUME = 0.20f;
 constexpr int   TPA3116_GAIN_DB      = 20;   // джампер GAIN/SLV на плате
+constexpr int   TPA3116_PLIMIT_W     = 5;    // ограничение мощности на канал
 
-// --- Питание: 2×18650 последовательно (2S) ---
-constexpr int   BATT_CELLS   = 2;
-constexpr float BATT_MAX_V   = 8.4f;   // полностью заряженная 2S
-constexpr float BATT_NOM_V   = 7.4f;
-constexpr float BATT_MIN_V   = 6.0f;   // ниже — пора на зарядку
+// --- Питание: 3×18650 последовательно (3S) ---
+constexpr int   BATT_CELLS   = 3;
+constexpr float BATT_MAX_V   = 12.6f;  // полностью заряженная 3S
+constexpr float BATT_NOM_V   = 11.1f;
+constexpr float BATT_MIN_V   = 9.0f;   // ниже — пора на зарядку
 
 // --- WiFi: заполните своими данными или переопределите в sdkconfig ---
 #ifndef WIFI_SSID
