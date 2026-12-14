@@ -4,6 +4,9 @@
 #include "led/led_ring.hpp"
 #include "audio/audio_out.hpp"
 #include "audio/http_stream.hpp"
+#ifdef HAVE_ADF_STREAM
+#include "audio/adf_stream.hpp"
+#endif
 #include "audio/mic_in.hpp"
 #include "net/wifi.hpp"
 #include "assistant/assistant.hpp"
@@ -43,7 +46,13 @@ extern "C" void app_main(void)
     if (Wifi::connect(WIFI_SSID, WIFI_PASSWORD)) {
         ESP_LOGI(TAG, "Connected, IP=%s", Wifi::ip().c_str());
         // Раскомментируйте, чтобы сразу включить поток:
+#ifdef HAVE_ADF_STREAM
+        // MP3/AAC через esp-adf:
+        // AdfStream::start(MP3_STREAM_URL);
+#else
+        // Только WAV/PCM:
         // HttpStream::start(STREAM_URL);
+#endif
     } else {
         ESP_LOGW(TAG, "WiFi unavailable — работаем офлайн");
     }
@@ -64,7 +73,11 @@ extern "C" void app_main(void)
         Eyes::tick(tick);
 
         // Демо-цикл эмоций, пока нет активного потока/ассистента.
-        if (!HttpStream::running() && tick - lastDemo > 4000) {
+        bool playing = HttpStream::running();
+#ifdef HAVE_ADF_STREAM
+        playing = playing || AdfStream::running();
+#endif
+        if (!playing && tick - lastDemo > 4000) {
             lastDemo = tick;
             static int i = 0;
             i = (i + 1) % (sizeof(demo) / sizeof(demo[0]));

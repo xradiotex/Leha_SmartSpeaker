@@ -2,6 +2,9 @@
 #include "display/eyes.hpp"
 #include "led/led_ring.hpp"
 #include "audio/http_stream.hpp"
+#ifdef HAVE_ADF_STREAM
+#include "audio/adf_stream.hpp"
+#endif
 #include "audio/audio_out.hpp"
 #include "audio/mic_in.hpp"
 
@@ -20,6 +23,9 @@ void assistantTask(void*)
     ESP_LOGI(TAG, "Assistant task started (skeleton mode)");
     while (s_run) {
         bool stream = HttpStream::running();
+#ifdef HAVE_ADF_STREAM
+        stream = stream || AdfStream::running();
+#endif
         if (stream && Eyes::emotion() != Eyes::Emotion::Speaking) {
             Assistant::onSpeaking();
         } else if (!stream && Eyes::emotion() == Eyes::Emotion::Speaking) {

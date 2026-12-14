@@ -67,4 +67,9 @@ constexpr int MIC_SAMPLE_RATE   = 16000; // вход (для голоса)
 #define STREAM_URL "http://example.com/stream.wav"
 #endif
 
+// Для MP3/AAC-потока (esp-adf, фаза 3).
+#ifndef MP3_STREAM_URL
+#define MP3_STREAM_URL "http://example.com/stream.mp3"
+#endif
+
 } // namespace board
