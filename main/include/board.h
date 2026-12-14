@@ -26,11 +26,12 @@ constexpr bool LCD_INVERT = false;
 constexpr bool LCD_MIRROR_X = false;
 constexpr bool LCD_MIRROR_Y = false;
 
-// --- I2S0: стерео выход (2x MAX98357A) ---
+// --- I2S0: стерео выход (PCM5102A -> TPA3116D2) ---
+// PCM5102A работает от внутреннего PLL, MCLK (SCK) не требуется.
 constexpr int I2S_OUT_BCLK = 17;
 constexpr int I2S_OUT_WS   = 18;
 constexpr int I2S_OUT_DOUT = 19;
-constexpr int I2S_OUT_MCLK = -1; // MAX98357A MCLK не нужен
+constexpr int I2S_OUT_MCLK = -1; // PCM5102A: SCK можно оставить не подключённым
 
 // --- I2S1: стерео вход (2x INMP441) ---
 // Общие SCK/WS/SD; у одного микрофона L/R -> VCC (левый),
@@ -39,7 +40,7 @@ constexpr int I2S_IN_SCK = 14;
 constexpr int I2S_IN_WS  = 15;
 constexpr int I2S_IN_SD  = 16;
 
-// --- I2C: только если поставите ES8311 вместо MAX98357A ---
+// --- I2C: зарезервировано (ES8311 / будущий TAS5760) ---
 constexpr int I2C_SDA = 4;
 constexpr int I2C_SCL = 5;
 
@@ -52,6 +53,17 @@ constexpr int LED_RING2_COUNT = 8;
 // --- Аудио ---
 constexpr int AUDIO_SAMPLE_RATE = 48000; // выход
 constexpr int MIC_SAMPLE_RATE   = 16000; // вход (для голоса)
+
+// TPA3116D2 имеет минимальное усиление 20 дБ (×10), а PCM5102A выдаёт
+// до 2.1 Вrms на 0 dBFS. Стартовый уровень 0.3 предохраняет от клиппинга.
+constexpr float AUDIO_DEFAULT_VOLUME = 0.30f;
+constexpr int   TPA3116_GAIN_DB      = 20;   // джампер GAIN/SLV на плате
+
+// --- Питание: 2×18650 последовательно (2S) ---
+constexpr int   BATT_CELLS   = 2;
+constexpr float BATT_MAX_V   = 8.4f;   // полностью заряженная 2S
+constexpr float BATT_NOM_V   = 7.4f;
+constexpr float BATT_MIN_V   = 6.0f;   // ниже — пора на зарядку
 
 // --- WiFi: заполните своими данными или переопределите в sdkconfig ---
 #ifndef WIFI_SSID
