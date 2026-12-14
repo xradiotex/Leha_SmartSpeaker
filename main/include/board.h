@@ -26,7 +26,7 @@ constexpr bool LCD_INVERT = false;
 constexpr bool LCD_MIRROR_X = false;
 constexpr bool LCD_MIRROR_Y = false;
 
-// --- I2S0: стерео выход (PCM5102A -> TPA3116D2) ---
+// --- I2S0: стерео выход (PCM5102A -> TPA3118D2) ---
 // PCM5102A работает от внутреннего PLL, MCLK (SCK) не требуется.
 constexpr int I2S_OUT_BCLK = 17;
 constexpr int I2S_OUT_WS   = 18;
@@ -54,12 +54,12 @@ constexpr int LED_RING2_COUNT = 8;
 constexpr int AUDIO_SAMPLE_RATE = 48000; // выход
 constexpr int MIC_SAMPLE_RATE   = 16000; // вход (для голоса)
 
-// TPA3116D2 имеет минимальное усиление 20 дБ (×10), а PCM5102A выдаёт
+// TPA3118D2 имеет минимальное усиление 20 дБ (×10), а PCM5102A выдаёт
 // до 2.1 Вrms на 0 dBFS. При 3S (12.6 В) усилитель способен на ~16 Вт/канал,
 // поэтому стартовый уровень снижен до 0.20; PLIMIT обязателен (~5 Вт).
 constexpr float AUDIO_DEFAULT_VOLUME = 0.20f;
-constexpr int   TPA3116_GAIN_DB      = 20;   // джампер GAIN/SLV на плате
-constexpr int   TPA3116_PLIMIT_W     = 5;    // ограничение мощности на канал
+constexpr int   TPA3118_GAIN_DB      = 20;   // джампер GAIN/SLV на плате
+constexpr int   TPA3118_PLIMIT_W     = 5;    // ограничение мощности на канал
 
 // --- Питание: 3×18650 последовательно (3S) ---
 constexpr int   BATT_CELLS   = 3;
