@@ -1,0 +1,22 @@
+# PlatformIO / ESP-IDF build artifacts
+.pio/
+.pioenvs/
+.piolibdeps/
+build/
+sdkconfig
+sdkconfig.old
+compile_commands.json
+*.bin
+*.elf
+*.map
+*.pyc
+__pycache__/
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db
