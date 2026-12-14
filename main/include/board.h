@@ -27,7 +27,8 @@ constexpr bool LCD_MIRROR_X = false;
 constexpr bool LCD_MIRROR_Y = false;
 
 // --- I2S0: стерео выход (PCM5102A -> XH-A232 на TPA3110D2, одна стереоплата) ---
-// PCM5102A работает от внутреннего PLL, MCLK (SCK) не требуется.
+// PCM5102A работает от внутреннего PLL: пин SCK модуля GY-PCM5102
+// нужно прижать к GND (перемычкой на плате), иначе звука не будет.
 constexpr int I2S_OUT_BCLK = 17;
 constexpr int I2S_OUT_WS   = 18;
 constexpr int I2S_OUT_DOUT = 19;
