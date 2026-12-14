@@ -26,7 +26,7 @@ constexpr bool LCD_INVERT = false;
 constexpr bool LCD_MIRROR_X = false;
 constexpr bool LCD_MIRROR_Y = false;
 
-// --- I2S0: стерео выход (PCM5102A -> TPA3118D2) ---
+// --- I2S0: стерео выход (PCM5102A -> 2× XH-M542, по одной mono-плате на канал) ---
 // PCM5102A работает от внутреннего PLL, MCLK (SCK) не требуется.
 constexpr int I2S_OUT_BCLK = 17;
 constexpr int I2S_OUT_WS   = 18;
@@ -54,12 +54,14 @@ constexpr int LED_RING2_COUNT = 8;
 constexpr int AUDIO_SAMPLE_RATE = 48000; // выход
 constexpr int MIC_SAMPLE_RATE   = 16000; // вход (для голоса)
 
-// TPA3118D2 имеет минимальное усиление 20 дБ (×10), а PCM5102A выдаёт
-// до 2.1 Вrms на 0 dBFS. При 3S (12.6 В) усилитель способен на ~16 Вт/канал,
-// поэтому стартовый уровень снижен до 0.20; PLIMIT обязателен (~5 Вт).
+// XH-M542 — mono (PBTL) плата на TPA3116D2; для стерео нужны ДВЕ платы.
+// PCM5102A выдаёт до 2.1 Вrms на 0 dBFS, а плата имеет свой потенциометр,
+// поэтому стартовый цифровой уровень снижен до 0.20.
+// Плата маркирована 12–26 В, но сам чип работает от 4.5 В: на 3S (9–12.6 В)
+// мощность составит ~8–12 Вт/канал — для 5 Вт динамиков достаточно.
 constexpr float AUDIO_DEFAULT_VOLUME = 0.20f;
-constexpr int   TPA3118_GAIN_DB      = 20;   // джампер GAIN/SLV на плате
-constexpr int   TPA3118_PLIMIT_W     = 5;    // ограничение мощности на канал
+constexpr int   AMP_BOARD_COUNT      = 2;    // mono-плат для стерео
+constexpr int   AMP_TARGET_W         = 5;    // целевая мощность на канал
 
 // --- Питание: 3×18650 последовательно (3S) ---
 constexpr int   BATT_CELLS   = 3;

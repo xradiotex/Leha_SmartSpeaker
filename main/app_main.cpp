@@ -40,7 +40,7 @@ extern "C" void app_main(void)
     Eyes::init();
     if (!LedRing::init()) ESP_LOGW(TAG, "LED init failed");
     if (!AudioOut::init(board::AUDIO_SAMPLE_RATE)) ESP_LOGW(TAG, "Audio out init failed");
-    // TPA3118D2 усиление минимум 20 дБ — стартуем с безопасного уровня.
+    // XH-M542 имеет собственный потенциометр — стартуем с безопасного уровня.
     AudioOut::setVolume(board::AUDIO_DEFAULT_VOLUME);
     if (!MicIn::init(board::MIC_SAMPLE_RATE)) ESP_LOGW(TAG, "Mic init failed");
 
