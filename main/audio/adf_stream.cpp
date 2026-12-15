@@ -1,6 +1,5 @@
 #include "adf_stream.hpp"
 #include "board.h"
-#include "led/led_ring.hpp"
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -56,7 +55,6 @@ void cleanup()
     s_pipeline = nullptr;
     s_http = s_dec = s_i2s = nullptr;
     s_evt = nullptr;
-    LedRing::setLevel(0.0f);
 }
 
 void playTask(void* arg)

@@ -2,7 +2,6 @@ set(APP_SRCS
     "app_main.cpp"
     "display/display.cpp"
     "display/eyes.cpp"
-    "led/led_ring.cpp"
     "audio/audio_out.cpp"
     "audio/http_stream.cpp"
     "audio/mic_in.cpp"
@@ -14,7 +13,6 @@ set(APP_REQS
     driver
     esp_timer
     esp_lcd
-    led_strip
     esp_wifi
     esp_event
     esp_psram

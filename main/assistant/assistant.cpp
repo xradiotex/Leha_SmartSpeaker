@@ -1,6 +1,5 @@
 #include "assistant.hpp"
 #include "display/eyes.hpp"
-#include "led/led_ring.hpp"
 #include "audio/http_stream.hpp"
 #ifdef HAVE_ADF_STREAM
 #include "audio/adf_stream.hpp"
@@ -37,7 +36,7 @@ void assistantTask(void*)
         //  2. MicIn::read() -> resample 16k -> Opus encode
         //  3. WebSocket -> сервер XiaoZhi (protocol v1/v2), JSON + binary Opus
         //  4. TTS (Opus) -> декодер -> AudioOut::write()
-        //  5. Разбор emotion/cmd из JSON -> Eyes::setEmotion(), LedRing::setEmotion()
+        //  5. Разбор emotion/cmd из JSON -> Eyes::setEmotion()
         vTaskDelay(pdMS_TO_TICKS(200));
     }
     vTaskDelete(nullptr);
@@ -65,32 +64,26 @@ void Assistant::onWakeWord()
 {
     ESP_LOGI(TAG, "wake word!");
     Eyes::setEmotion(Eyes::Emotion::Listening);
-    LedRing::setEmotion(Eyes::Emotion::Listening);
     AudioOut::mute(false);
 }
 
 void Assistant::onListening()
 {
     Eyes::setEmotion(Eyes::Emotion::Listening);
-    LedRing::setEmotion(Eyes::Emotion::Listening);
 }
 
 void Assistant::onSpeaking()
 {
     Eyes::setEmotion(Eyes::Emotion::Speaking);
-    LedRing::setEmotion(Eyes::Emotion::Speaking);
 }
 
 void Assistant::onIdle()
 {
     Eyes::setEmotion(Eyes::Emotion::Neutral);
-    LedRing::setEmotion(Eyes::Emotion::Neutral);
-    LedRing::setLevel(0.0f);
 }
 
 void Assistant::onEmotion(int id)
 {
     auto e = static_cast<Eyes::Emotion>(id);
     Eyes::setEmotion(e);
-    LedRing::setEmotion(e);
 }

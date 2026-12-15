@@ -45,12 +45,6 @@ constexpr int I2S_IN_SD  = 16;
 constexpr int I2C_SDA = 4;
 constexpr int I2C_SCL = 5;
 
-// --- WS2812-8 кольца ---
-constexpr int LED_RING1_PIN = 20;
-constexpr int LED_RING2_PIN = 21;
-constexpr int LED_RING1_COUNT = 8;
-constexpr int LED_RING2_COUNT = 8;
-
 // --- Аудио ---
 constexpr int AUDIO_SAMPLE_RATE = 48000; // выход
 constexpr int MIC_SAMPLE_RATE   = 16000; // вход (для голоса)

@@ -1,6 +1,5 @@
 #include "http_stream.hpp"
 #include "audio_out.hpp"
-#include "led/led_ring.hpp"
 
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -9,7 +8,6 @@
 
 #include <cstring>
 #include <cstdint>
-#include <cmath>
 
 static const char* TAG = "http_stream";
 
@@ -111,19 +109,8 @@ void streamTask(void* arg)
             ESP_LOGW(TAG, "I2S write stalled");
             break;
         }
-        // Индикатор громкости для колец: RMS по стерео-сэмплам.
-        const int samples = r / 2;
-        uint64_t sum = 0;
-        const auto* s16 = reinterpret_cast<const int16_t*>(buf);
-        for (int i = 0; i < samples; ++i) {
-            int32_t v = s16[i];
-            sum += static_cast<uint64_t>(v * v);
-        }
-        float rms = samples ? static_cast<float>(std::sqrt(static_cast<double>(sum) / samples)) / 32768.0f : 0.0f;
-        LedRing::setLevel(rms * 2.5f);
     }
 
-    LedRing::setLevel(0.0f);
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
     s_run = false;

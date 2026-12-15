@@ -1,7 +1,6 @@
 #include "board.h"
 #include "display/display.hpp"
 #include "display/eyes.hpp"
-#include "led/led_ring.hpp"
 #include "audio/audio_out.hpp"
 #include "audio/http_stream.hpp"
 #ifdef HAVE_ADF_STREAM
@@ -38,7 +37,6 @@ extern "C" void app_main(void)
     // --- Периферия ---
     if (!Display::init()) { ESP_LOGE(TAG, "Display init failed"); return; }
     Eyes::init();
-    if (!LedRing::init()) ESP_LOGW(TAG, "LED init failed");
     if (!AudioOut::init(board::AUDIO_SAMPLE_RATE)) ESP_LOGW(TAG, "Audio out init failed");
     // XH-A232 (TPA3110D2): стартуем с безопасного уровня, проверить GAIN=20 дБ.
     AudioOut::setVolume(board::AUDIO_DEFAULT_VOLUME);
@@ -84,12 +82,10 @@ extern "C" void app_main(void)
             static int i = 0;
             i = (i + 1) % (sizeof(demo) / sizeof(demo[0]));
             Eyes::setEmotion(demo[i]);
-            LedRing::setEmotion(demo[i]);
         }
 
         Eyes::render();
         Display::flush();
-        LedRing::tick(tick);
         vTaskDelay(pdMS_TO_TICKS(33));
     }
 }
