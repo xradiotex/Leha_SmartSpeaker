@@ -55,7 +55,7 @@ void runEyesTest()
         Eyes::setEmotion(step.emotion);
         Eyes::setLook((i % 2) ? -0.5f : 0.5f, 0.0f); // проверка движения взгляда
 
-        for (int f = 0; f < 45; ++f) {               // ~1.5 с на эмоцию, 30 fps
+        for (int f = 0; f < 242; ++f) {              // ~8 с на эмоцию, 30 fps
             tick += 33;
             Eyes::tick(tick);
             Eyes::render();
