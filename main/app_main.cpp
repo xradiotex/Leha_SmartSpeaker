@@ -111,9 +111,14 @@ extern "C" void app_main(void)
 
     // --- Главный цикл отрисовки (~30 fps) ---
     static const Eyes::Emotion demo[] = {
-        Eyes::Emotion::Neutral, Eyes::Emotion::Happy, Eyes::Emotion::Love,
-        Eyes::Emotion::Surprised, Eyes::Emotion::Angry, Eyes::Emotion::Sad,
-        Eyes::Emotion::Sleepy, Eyes::Emotion::Listening
+        Eyes::Emotion::Neutral, Eyes::Emotion::Happy, Eyes::Emotion::Rejoicing,
+        Eyes::Emotion::SquintUp, Eyes::Emotion::SquintDown, Eyes::Emotion::SadDown,
+        Eyes::Emotion::SadAtYou, Eyes::Emotion::Worried, Eyes::Emotion::Focused,
+        Eyes::Emotion::Irritated, Eyes::Emotion::Surprised, Eyes::Emotion::Skeptical,
+        Eyes::Emotion::Bored, Eyes::Emotion::Unimpressed, Eyes::Emotion::Sleepy,
+        Eyes::Emotion::Suspicious, Eyes::Emotion::LookingSide, Eyes::Emotion::Angry,
+        Eyes::Emotion::Furious, Eyes::Emotion::Scared, Eyes::Emotion::Fear,
+        Eyes::Emotion::Listening
     };
     uint32_t tick = 0;
     uint32_t lastDemo = 0;

@@ -2,12 +2,34 @@
 
 #include <cstdint>
 
-// Глаза в стиле Cozmo на круглом экране.
+// Глаза-эмоции на круглом экране (чёрный фон, циановые фигуры).
 namespace Eyes {
 
 enum class Emotion {
-    Neutral, Happy, Sad, Angry, Surprised, Sleepy, Love,
-    Listening, Speaking, Blink
+    Neutral,          // нейтральный
+    SquintUp,         // щуриться вверху
+    Happy,            // счастливый
+    Rejoicing,        // ликование
+    SquintDown,       // щуриться внизу
+    SadDown,          // грустный, смотрит вниз
+    SadAtYou,         // грустный, смотрит на вас
+    Worried,          // обеспокоен
+    Focused,          // сфокусирован / решителен
+    Irritated,        // раздражённый
+    Surprised,        // удивлён
+    Skeptical,        // скептичный
+    Bored,            // скучающий
+    Unimpressed,      // не впечатлён
+    Sleepy,           // сонные глаза
+    Suspicious,       // подозрительный
+    LookingSide,      // смотрит искоса
+    Angry,            // злой
+    Furious,          // взбешённый
+    Scared,           // испуган
+    Fear,             // страх
+    Listening,        // слушаю (для ассистента)
+    Speaking,         // говорю (для ассистента)
+    Blink             // внутреннее состояние моргания
 };
 
 void init();
@@ -17,13 +39,12 @@ Emotion emotion();
 // Направление взгляда: -1..1 по каждой оси.
 void setLook(float x, float y);
 
-// Вызвать мигание сейчас.
 void blink();
 
-// Анимация: обновить состояние (вызывать перед render, ~30 fps).
+// Анимация (вызывать перед render, ~30 fps).
 void tick(uint32_t now_ms);
 
-// Отрисовать в framebuffer (не отправлять на экран).
+// Отрисовка в framebuffer (без отправки на экран).
 void render();
 
 } // namespace Eyes
