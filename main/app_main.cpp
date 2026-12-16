@@ -11,6 +11,7 @@
 #include "net/wifi_prov.hpp"
 #include "input/button.hpp"
 #include "assistant/assistant.hpp"
+#include "test/eyes_test.hpp"
 
 #include "nvs_flash.h"
 #include "esp_event.h"
@@ -60,6 +61,11 @@ static void onButton(Button::Event event)
 extern "C" void app_main(void)
 {
     ESP_LOGI(TAG, "Leha Smart Speaker v%s", APP_VERSION);
+
+#ifdef EYES_TEST_MODE
+    runEyesTest();
+    return;
+#endif
 
     // NVS (нужен WiFi и esp-sr)
     esp_err_t err = nvs_flash_init();

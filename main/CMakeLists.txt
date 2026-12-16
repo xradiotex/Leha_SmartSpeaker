@@ -9,6 +9,7 @@ set(APP_SRCS
     "net/wifi.cpp"
     "net/wifi_prov.cpp"
     "assistant/assistant.cpp"
+    "test/eyes_test.cpp"
 )
 
 set(APP_REQS
