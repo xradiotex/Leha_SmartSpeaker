@@ -6,6 +6,18 @@
 >
 > Полная схема распайки и чек-лист перед включением: **[WIRING.md](WIRING.md)**.
 
+## Фото модулей
+
+| Модуль | Фото |
+|---|---|
+| ESP32-S3 N16R8 (16 MB flash / 8 MB PSRAM) | <img src="docs/images/esp32s3-n16r8.png" width="260"> |
+| GC9A01, круглый TFT 1.28" 240×240 | <img src="docs/images/gc9a01-1.28-round-lcd.jpg" width="260"> |
+| 2× INMP441 (I2S MEMS-микрофон) | <img src="docs/images/inmp441-microphone.jpg" width="260"> |
+| GY-PCM5102 (стерео I2S-ЦАП) | <img src="docs/images/gy-pcm5102-dac.jpg" width="260"> |
+| XH-A232 (TPA3110D2, стерео усилитель) | <img src="docs/images/xh-a232-tpa3110.webp" width="260"> |
+
+Источники и уведомление об авторских правах: [docs/images/CREDITS.md](docs/images/CREDITS.md).
+
 ## Что есть в железе
 
 | Компонент | Кол-во | Роль |
