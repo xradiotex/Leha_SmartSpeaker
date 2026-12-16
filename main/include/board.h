@@ -58,7 +58,7 @@ constexpr int   AMP_BOARD_COUNT      = 1;    // одна стереоплата
 constexpr int   AMP_TARGET_W         = 5;    // целевая мощность на канал
 constexpr int   AMP_GAIN_DB          = 20;   // GAIN0=0, GAIN1=0 у TPA3110D2
 
-// --- Питание: 3×18650 последовательно (3S) ---
+// --- Питание: 3×18650 (3S) + Mini360 (MP2307) -> 3.3 В для логики ---
 constexpr int   BATT_CELLS   = 3;
 constexpr float BATT_MAX_V   = 12.6f;  // полностью заряженная 3S
 constexpr float BATT_NOM_V   = 11.1f;
