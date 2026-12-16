@@ -32,7 +32,7 @@ constexpr bool LCD_MIRROR_Y = false;
 constexpr int I2S_OUT_BCLK = 17;
 constexpr int I2S_OUT_WS   = 18;
 constexpr int I2S_OUT_DOUT = 19;
-constexpr int I2S_OUT_MCLK = -1; // PCM5102A: SCK можно оставить не подключённым
+constexpr int I2S_OUT_MCLK = -1; // MCLK ESP32 не используется; SCK модуля -> GND
 
 // --- I2S1: стерео вход (2x INMP441) ---
 // Общие SCK/WS/SD; у одного микрофона L/R -> VCC (левый),
