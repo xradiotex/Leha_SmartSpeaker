@@ -5,7 +5,9 @@ set(APP_SRCS
     "audio/audio_out.cpp"
     "audio/http_stream.cpp"
     "audio/mic_in.cpp"
+    "input/button.cpp"
     "net/wifi.cpp"
+    "net/wifi_prov.cpp"
     "assistant/assistant.cpp"
 )
 
@@ -18,6 +20,10 @@ set(APP_REQS
     esp_psram
     esp_http_client
     esp_driver_gpio
+    nvs_flash
+    wifi_provisioning
+    protocomm
+    json
 )
 
 # Если подключён esp-adf — добавляем MP3/AAC-плеер и макрос HAVE_ADF_STREAM.

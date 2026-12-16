@@ -45,6 +45,20 @@ constexpr int I2S_IN_SD  = 16;
 constexpr int I2C_SDA = 4;
 constexpr int I2C_SCL = 5;
 
+// --- Кнопка (активный уровень — низкий, внутренний подтяжку к VCC) ---
+constexpr int BUTTON_PIN = 23;              // свободный GPIO, не BOOT
+constexpr uint32_t BUTTON_LONG_PRESS_MS = 1500;
+
+// --- Переключение источника звука ---
+// GY-PCM5102 XSMT: LOW = мягкий mute ЦАП. Внешний BT-приёмник подключён
+// к входу XH-A232 постоянно; в BT-режиме ЦАП глушим через XSMT.
+constexpr int DAC_XSMT_PIN = 22;
+
+// --- WiFi provisioning (SoftAP, приложение ESP SoftAP Prov) ---
+#define PROV_AP_NAME "LEHA-SPEAKER"
+#define PROV_AP_PASS "leha1234"   // минимум 8 символов
+#define PROV_POP     "leha2026"
+
 // --- Аудио ---
 constexpr int AUDIO_SAMPLE_RATE = 48000; // выход
 constexpr int MIC_SAMPLE_RATE   = 16000; // вход (для голоса)
