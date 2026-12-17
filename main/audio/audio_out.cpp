@@ -5,6 +5,7 @@
 #include "driver/i2s_common.h"
 #include "esp_log.h"
 #include "esp_err.h"
+#include "freertos/FreeRTOS.h"
 
 #include <algorithm>
 #include <vector>
@@ -23,11 +24,10 @@ bool AudioOut::init(int sample_rate)
     if (s_tx) return true;
     s_rate = sample_rate;
 
-    i2s_chan_config_t chan_cfg = I2S_CHANNEL_CONFIG_DEFAULT(I2S_ROLE_MASTER);
-    chan_cfg.id           = I2S_NUM_0;
+    i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     chan_cfg.dma_desc_num = 6;
     chan_cfg.dma_frame_num = 256;
-    chan_cfg.auto_clear   = true;
+    chan_cfg.auto_clear_after_cb = true;
 
     esp_err_t err = i2s_new_channel(&chan_cfg, &s_tx, nullptr);
     if (err != ESP_OK) {
@@ -36,7 +36,7 @@ bool AudioOut::init(int sample_rate)
     }
 
     i2s_std_config_t std_cfg = {
-        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(sample_rate),
+        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(static_cast<uint32_t>(sample_rate)),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT,
                                                        I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {
@@ -82,7 +82,7 @@ size_t AudioOut::write(const uint8_t* pcm, size_t len, uint32_t timeout_ms)
     const auto* src = reinterpret_cast<const int16_t*>(pcm);
     for (size_t i = 0; i < frames * 2; ++i) {
         int32_t v = static_cast<int32_t>(src[i] * s_vol);
-        buf[i] = static_cast<int16_t>(std::clamp(v, -32768, 32767));
+        buf[i] = static_cast<int16_t>(std::clamp<int32_t>(v, -32768, 32767));
     }
     size_t written = 0;
     if (i2s_channel_write(s_tx, buf.data(), buf.size() * sizeof(int16_t), &written,

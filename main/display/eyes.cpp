@@ -6,14 +6,174 @@
 
 namespace Eyes {
 
-// Циан на чёрном — как на эталонной картинке.
-static constexpr uint16_t CYAN   = 0x07FF;
-static constexpr uint16_t CYAN_D = 0x0455;
-static constexpr uint16_t BLACK  = 0x0000;
+// ---------------------------------------------------------------------------
+//  Рендерер в стиле ANKI Cozmo.
+//
+//  Каждый глаз — заполненный скруглённый прямоугольник ("сквиркл"),
+//  который обрезается двумя веками: верхним и нижним. У каждого века есть
+//  три параметра: y (насколько опущено), angle (наклон) и bend (изгиб).
+//  Все 21 эмоция — это комбинации этих параметров, как в Cozmo.
+//
+//  Цвет — ярко-циановый на абсолютно чёрном фоне, края сглажены SDF.
+// ---------------------------------------------------------------------------
 
-static constexpr int CX_L = 80;
-static constexpr int CX_R = 160;
-static constexpr int CY   = 124;
+static constexpr float PI    = 3.14159265358979f;
+static constexpr float DEG   = PI / 180.0f;
+
+// Центры глаз на круглом экране 240x240.
+static constexpr float CX_L = 84.0f;
+static constexpr float CX_R = 156.0f;
+static constexpr float CY   = 122.0f;
+
+// Базовый размер глаза (пропорция Cozmo 28x40, скруглённый как «сквиркл»).
+static constexpr float BASE_HW = 29.0f;
+static constexpr float BASE_HH = 35.0f;
+static constexpr float BASE_R  = 19.0f;
+
+// Ярко-циановый цвет эталона (#22E6F0) в RGB565.
+static constexpr uint16_t CYAN_RGB565 = 0x273D;
+
+// 65 градаций циана для сглаживания (индекс = alpha * 64).
+// Хранится уже в порядке байт для GC9A01 (big-endian RGB565).
+static uint16_t s_shade[65];
+static bool s_shadeReady = false;
+
+static inline uint16_t wire(uint16_t c)
+{
+    return static_cast<uint16_t>((c >> 8) | (c << 8));
+}
+
+static void buildShade()
+{
+    const int r5 = (CYAN_RGB565 >> 11) & 0x1F;
+    const int g6 = (CYAN_RGB565 >> 5) & 0x3F;
+    const int b5 = CYAN_RGB565 & 0x1F;
+    for (int i = 0; i <= 64; ++i) {
+        const float a = static_cast<float>(i) / 64.0f;
+        const int r = static_cast<int>(static_cast<float>(r5) * a + 0.5f);
+        const int g = static_cast<int>(static_cast<float>(g6) * a + 0.5f);
+        const int b = static_cast<int>(static_cast<float>(b5) * a + 0.5f);
+        const uint16_t c = static_cast<uint16_t>((r << 11) | (g << 5) | b);
+        s_shade[i] = wire(c);
+    }
+    s_shadeReady = true;
+}
+
+// ---------------------------------------------------------------------------
+//  Геометрия глаза
+// ---------------------------------------------------------------------------
+
+struct EyeCfg {
+    float cx, cy;          // центр глаза в координатах экрана
+    float hw, hh, r;       // полуширина, полувысота, радиус скругления
+    float ca, sa;          // поворот всего глаза (cos/sin)
+    float tanTop;          // наклон верхнего века (dy/dx в локальных осях)
+    float tanBot;          // наклон нижнего века
+    float topY;            // 0..1 — насколько верхнее веко закрывает сверху
+    float botY;            // 0..1 — насколько нижнее веко закрывает снизу
+    float topBend;         // изгиб верхнего века
+    float botBend;         // изгиб нижнего века
+    float ex, ey;          // габариты для bbox
+};
+
+// side: -1 — левый глаз, +1 — правый.
+// topAngle/botAngle задаются для левого глаза (положительный = внутренний
+// угол глаза опускается ниже), для правого зеркалируются автоматически.
+static EyeCfg makeEye(int side,
+                      float hw = BASE_HW, float hh = BASE_HH, float r = BASE_R,
+                      float topY = 0.0f, float topAngle = 0.0f, float topBend = 0.0f,
+                      float botY = 0.0f, float botAngle = 0.0f, float botBend = 0.0f,
+                      float dx = 0.0f, float dy = 0.0f, float angle = 0.0f)
+{
+    const float s = static_cast<float>(side);
+    EyeCfg e{};
+    e.cx = (side < 0 ? CX_L : CX_R) + dx;
+    e.cy = CY + dy;
+    e.hw = hw;
+    e.hh = hh;
+    e.r  = fminf(r, fminf(hw, hh));
+    const float rad = s * angle * DEG;
+    e.ca = cosf(rad);
+    e.sa = sinf(rad);
+    e.topY    = topY;
+    e.botY    = botY;
+    e.topBend = topBend;
+    e.botBend = botBend;
+    e.tanTop  = tanf(s * topAngle * DEG);
+    e.tanBot  = tanf(s * botAngle * DEG);
+    const float ac = fabsf(e.ca), as = fabsf(e.sa);
+    e.ex = e.hw * ac + e.hh * as + 2.0f;
+    e.ey = e.hw * as + e.hh * ac + 2.0f;
+    return e;
+}
+
+// Signed distance до видимой части глаза (отрицательно внутри).
+static inline float sdEye(const EyeCfg& e, float px, float py)
+{
+    const float dx = px - e.cx;
+    const float dy = py - e.cy;
+    const float lx = dx * e.ca + dy * e.sa;
+    const float ly = -dx * e.sa + dy * e.ca;
+
+    // Скруглённый прямоугольник.
+    const float qx = fabsf(lx) - (e.hw - e.r);
+    const float qy = fabsf(ly) - (e.hh - e.r);
+    const float ox = qx > 0.0f ? qx : 0.0f;
+    const float oy = qy > 0.0f ? qy : 0.0f;
+    const float inner = fminf(fmaxf(qx, qy), 0.0f);
+    float d = sqrtf(ox * ox + oy * oy) + inner - e.r;
+
+    float u = lx / e.hw;
+    if (u < -1.0f) u = -1.0f;
+    if (u > 1.0f) u = 1.0f;
+    const float curve = 1.0f - u * u;
+
+    // Верхнее веко: закрывает сверху, видимая часть ниже границы.
+    const float yU = -e.hh + 2.0f * e.hh * e.topY + e.tanTop * lx + e.topBend * e.hh * curve;
+    const float fU = -(ly - yU);
+    if (fU > d) d = fU;
+
+    // Нижнее веко: закрывает снизу, видимая часть выше границы.
+    const float yL = e.hh - 2.0f * e.hh * e.botY + e.tanBot * lx - e.botBend * e.hh * curve;
+    const float fL = -(yL - ly);
+    if (fL > d) d = fL;
+
+    return d;
+}
+
+static void drawEye(const EyeCfg& e)
+{
+    uint16_t* fb = Display::framebuffer();
+    if (!fb) return;
+
+    int x0 = static_cast<int>(floorf(e.cx - e.ex - 1.0f));
+    int x1 = static_cast<int>(ceilf(e.cx + e.ex + 1.0f));
+    int y0 = static_cast<int>(floorf(e.cy - e.ey - 1.0f));
+    int y1 = static_cast<int>(ceilf(e.cy + e.ey + 1.0f));
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > Display::WIDTH - 1)  x1 = Display::WIDTH - 1;
+    if (y1 > Display::HEIGHT - 1) y1 = Display::HEIGHT - 1;
+
+    for (int y = y0; y <= y1; ++y) {
+        uint16_t* row = fb + y * Display::WIDTH;
+        const float fy = static_cast<float>(y) + 0.5f;
+        for (int x = x0; x <= x1; ++x) {
+            const float d = sdEye(e, static_cast<float>(x) + 0.5f, fy);
+            if (d >= 0.5f) continue;
+            float alpha = 0.5f - d;
+            if (alpha > 1.0f) alpha = 1.0f;
+            if (alpha <= 0.0f) continue;
+            int idx = static_cast<int>(alpha * 64.0f + 0.5f);
+            if (idx > 64) idx = 64;
+            if (idx > 0) row[x] = s_shade[idx];
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+//  Состояние и анимация
+// ---------------------------------------------------------------------------
 
 struct State {
     Emotion cur = Emotion::Neutral;
@@ -31,6 +191,7 @@ void init()
 {
     s = State{};
     s.nextBlink = 2500;
+    buildShade();
 }
 
 void setEmotion(Emotion e) { s.cur = e; }
@@ -57,10 +218,6 @@ void tick(uint32_t now_ms)
     s.lookX += (s.lookTargetX - s.lookX) * k;
     s.lookY += (s.lookTargetY - s.lookY) * k;
 
-    if ((s.cur == Emotion::Neutral || s.cur == Emotion::Listening) && now_ms % 7000 < 20) {
-        s.lookTargetX = ((now_ms / 7000) % 2) ? 0.4f : -0.4f;
-    }
-
     if (!s.blinking && now_ms >= s.nextBlink) {
         s.blinking = true;
         s.blinkStart = now_ms;
@@ -69,178 +226,156 @@ void tick(uint32_t now_ms)
     if (s.blinking && now_ms - s.blinkStart > 150) s.blinking = false;
 }
 
-// ============================ Примитивы ============================
-static inline void px(int x, int y, uint16_t c)
+// ---------------------------------------------------------------------------
+//  Эмоции (1-в-1 с эталонной таблицей Cozmo)
+// ---------------------------------------------------------------------------
+
+// Собирает пару симметричных глаз.
+static void pair(EyeCfg& L, EyeCfg& R,
+                 float hw, float hh, float r,
+                 float topY, float topAngle, float topBend,
+                 float botY, float botAngle, float botBend,
+                 float dx, float dy)
 {
-    if (x < 0 || y < 0 || x >= Display::WIDTH || y >= Display::HEIGHT) return;
-    Display::framebuffer()[y * Display::WIDTH + x] = c;
+    L = makeEye(-1, hw, hh, r, topY, topAngle, topBend, botY, botAngle, botBend, dx, dy);
+    R = makeEye(+1, hw, hh, r, topY, topAngle, topBend, botY, botAngle, botBend, dx, dy);
 }
 
-static void fillRect(int x, int y, int w, int h, uint16_t c)
+static void makeFace(Emotion e, EyeCfg& L, EyeCfg& R)
 {
-    for (int yy = y; yy < y + h; ++yy)
-        for (int xx = x; xx < x + w; ++xx) px(xx, yy, c);
-}
-
-static void fillRoundRect(int x, int y, int w, int h, int r, uint16_t c)
-{
-    if (w < 2 * r) r = w / 2;
-    if (h < 2 * r) r = h / 2;
-    for (int yy = 0; yy < h; ++yy) {
-        int dx = 0;
-        if (yy < r) {
-            int dy = r - yy;
-            dx = static_cast<int>(std::sqrt(static_cast<float>(r * r - dy * dy))) - r;
-        } else if (yy >= h - r) {
-            int dy = yy - (h - r - 1);
-            dx = static_cast<int>(std::sqrt(static_cast<float>(r * r - dy * dy))) - r;
-        }
-        int x0 = x + (dx < 0 ? -dx : 0);
-        int x1 = x + w + dx;
-        for (int xx = x0; xx < x1; ++xx) px(xx, y + yy, c);
-    }
-}
-
-static void fillCircle(int cx, int cy, int r, uint16_t c)
-{
-    for (int yy = -r; yy <= r; ++yy) {
-        int dx = static_cast<int>(std::sqrt(static_cast<float>(r * r - yy * yy)));
-        for (int xx = -dx; xx <= dx; ++xx) px(cx + xx, cy + yy, c);
-    }
-}
-
-static void ring(int cx, int cy, int r, int thick, uint16_t c)
-{
-    fillCircle(cx, cy, r, c);
-    fillCircle(cx, cy, r - thick, BLACK);
-}
-
-static void line(int x0, int y0, int x1, int y1, int thick, uint16_t c)
-{
-    const int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-    const int dy = -std::abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-    int err = dx + dy;
-    for (;;) {
-        fillRect(x0 - thick / 2, y0 - thick / 2, thick, thick, c);
-        if (x0 == x1 && y0 == y1) break;
-        int e2 = 2 * err;
-        if (e2 >= dy) { err += dy; x0 += sx; }
-        if (e2 <= dx) { err += dx; y0 += sy; }
-    }
-}
-
-// Дуга: up=true — «∩», up=false — «∪».
-static void curveAmp(int cx, int cy, int halfW, int amp, bool up, int thick, uint16_t c)
-{
-    for (int dx = -halfW; dx <= halfW; ++dx) {
-        float t = static_cast<float>(dx) / halfW;
-        int yy = up ? (cy - static_cast<int>(amp * (1.0f - t * t)))
-                    : (cy + static_cast<int>(amp * (1.0f - t * t)));
-        fillRect(cx + dx, yy - thick / 2, 1, thick, c);
-    }
-}
-
-static void openEye(int cx, int w, int h, int r, int sx, int sy)
-{
-    fillRoundRect(cx - w / 2 + sx, CY - h / 2 + sy, w, h, r, CYAN);
-}
-
-static void bar(int cx, int w, int h, int yOff, int sx = 0)
-{
-    fillRect(cx - w / 2 + sx, CY + yOff - h / 2, w, h, CYAN);
-}
-
-// Наклонная линия с зеркалированием для правого глаза.
-static void slant(int cx, int x0, int y0, int x1, int y1, int thick)
-{
-    if (cx == CX_L) line(cx + x0, CY + y0, cx + x1, CY + y1, thick, CYAN);
-    else            line(cx - x0, CY + y0, cx - x1, CY + y1, thick, CYAN);
-}
-
-// ============================ Отрисовка ============================
-static void drawOne(Emotion e, int cx, float lx, float ly, float lid)
-{
-    const int sx = static_cast<int>(lx * 6.0f);
-    const int sy = static_cast<int>(ly * 5.0f);
-
-    // Моргание: сплющиваем любое «открытое» состояние в линию.
-    if (lid > 0.55f && e != Emotion::SquintUp && e != Emotion::SquintDown) {
-        bar(cx, 56, 8, 0, sx);
-        return;
-    }
-
     switch (e) {
         case Emotion::Neutral:
-            openEye(cx, 36, 48, 14, sx, sy);
-            break;
-        case Emotion::SquintUp:
-            fillRect(cx - 38, 110, 76, 8, CYAN);
-            break;
-        case Emotion::Happy:
-            curveAmp(cx, CY + 2, 28, 18, true, 11, CYAN);
-            break;
-        case Emotion::Rejoicing:
-            curveAmp(cx, CY - 2, 26, 14, true, 7, CYAN);
-            break;
-        case Emotion::SquintDown:
-            fillRect(cx - 38, 138, 76, 8, CYAN);
-            break;
-        case Emotion::SadDown:
-            curveAmp(cx, CY + 10, 27, 14, false, 10, CYAN);
-            break;
-        case Emotion::SadAtYou:
-            slant(cx, -27, -12, 27, 8, 10);
-            break;
-        case Emotion::Worried:
-            if (cx == CX_L) bar(cx, 54, 10, -4, sx);
-            else curveAmp(cx, CY + 6, 27, 12, false, 10, CYAN);
-            break;
-        case Emotion::Focused:
-            bar(cx, 52, 10, 0, sx);
-            break;
-        case Emotion::Irritated:
-            slant(cx, -26, -8, 26, 3, 6);
-            break;
-        case Emotion::Surprised:
-            fillCircle(cx + sx, CY + sy, 26, CYAN);
-            break;
-        case Emotion::Skeptical:
-            if (cx == CX_L) openEye(cx, 38, 44, 14, sx, sy);
-            else bar(cx + sx, 34, 24, 8);
-            break;
-        case Emotion::Bored:
-            curveAmp(cx, CY + 6, 26, 6, false, 8, CYAN);
-            break;
-        case Emotion::Unimpressed:
-            bar(cx, 34, 7, 12, sx);
-            break;
-        case Emotion::Sleepy:
-            curveAmp(cx, CY + 8, 27, 8, false, 9, CYAN);
-            break;
-        case Emotion::Suspicious:
-            if (cx == CX_L) openEye(cx, 40, 48, 15, sx, sy);
-            else fillRoundRect(cx - 10 + sx, CY + 2, 20, 22, 8, CYAN);
-            break;
-        case Emotion::LookingSide:
-            openEye(cx, 36, 48, 14, sx + 14, sy);
-            break;
-        case Emotion::Angry:
-            slant(cx, -27, -14, 27, 7, 12);
-            break;
-        case Emotion::Furious:
-            slant(cx, -28, -18, 28, 11, 16);
-            break;
-        case Emotion::Scared:
-            openEye(cx, 34, 52, 16, sx, sy - 4);
-            break;
-        case Emotion::Fear:
-            ring(cx + sx, CY + sy, 24, 8, CYAN);
-            break;
         case Emotion::Listening:
         case Emotion::Speaking:
         default:
-            openEye(cx, 36, 48, 14, sx, sy);
+            // Два крупных вертикальных скруглённых прямоугольника.
+            pair(L, R, BASE_HW, BASE_HH, 20.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
             break;
+
+        case Emotion::SquintUp:
+            // Тонкие горизонтальные щёлочки чуть выше центра.
+            pair(L, R, BASE_HW, BASE_HH, 17.0f, 0.42f, 0.0f, 0.0f, 0.43f, 0.0f, 0.0f, 0.0f, -7.0f);
+            break;
+
+        case Emotion::SquintDown:
+            // Тонкие горизонтальные щёлочки чуть ниже центра.
+            pair(L, R, BASE_HW, BASE_HH, 17.0f, 0.43f, 0.0f, 0.0f, 0.42f, 0.0f, 0.0f, 0.0f, 7.0f);
+            break;
+
+        case Emotion::Happy:
+            // Две невысокие округлые «шапочки» с вырезом-дугой снизу.
+            pair(L, R, 31.0f, 35.0f, 30.0f, 0.04f, 0.0f, 0.0f, 0.26f, 0.0f, 0.40f, 0.0f, 5.0f);
+            break;
+
+        case Emotion::Rejoicing:
+            // Две высокие дуги «∩» (закрытые счастливые глаза).
+            pair(L, R, 29.0f, 36.0f, 25.0f, 0.0f, 0.0f, 0.0f, 0.04f, 0.0f, 1.05f, 0.0f, -3.0f);
+            break;
+
+        case Emotion::SadDown:
+            // Грустный, смотрит вниз: внутренние углы подняты, глаза опущены.
+            pair(L, R, BASE_HW, BASE_HH, 21.0f, 0.42f, 18.0f, 0.0f, 0.10f, 0.0f, 0.0f, 0.0f, 7.0f);
+            break;
+
+        case Emotion::SadAtYou:
+            // Грустный, смотрит на вас: приподнятые «просящие» глаза.
+            pair(L, R, 28.0f, 37.0f, 22.0f, 0.10f, 22.0f, 0.0f, 0.26f, 0.0f, 0.0f, 2.0f, -4.0f);
+            break;
+
+        case Emotion::Worried:
+            // Большие вертикальные скруглённые прямоугольники ближе друг к другу.
+            pair(L, R, 31.0f, 38.0f, 23.0f, 0.10f, 10.0f, 0.0f, 0.04f, 0.0f, 0.0f, 2.0f, 0.0f);
+            break;
+
+        case Emotion::Focused:
+            // Две наклонённые внутрь-вниз горизонтальные плашки.
+            pair(L, R, 29.0f, 30.0f, 18.0f, 0.33f, -6.0f, 0.0f, 0.33f, -6.0f, 0.0f, 0.0f, 0.0f);
+            break;
+
+        case Emotion::Irritated:
+            // Асимметрия: левый глаз — приземистый блок, правый — тонкая плашка.
+            L = makeEye(-1, 29.0f, 32.0f, 21.0f, 0.22f, 0.0f, 0.0f, 0.22f, 0.0f, 0.0f, 0.0f, 2.0f);
+            R = makeEye(+1, 28.0f, 30.0f, 16.0f, 0.44f, 0.0f, 0.0f, 0.40f, 0.0f, 0.0f, 0.0f, 2.0f);
+            break;
+
+        case Emotion::Surprised:
+            // Два больших округлых вертикальных блока.
+            pair(L, R, 32.0f, 39.0f, 24.0f, 0.02f, 0.0f, 0.0f, 0.02f, 0.0f, 0.0f, 2.0f, 0.0f);
+            break;
+
+        case Emotion::Skeptical:
+            // Левый глаз больше, правый меньше и ниже.
+            L = makeEye(-1, 30.0f, 36.0f, 22.0f, 0.08f, 6.0f, 0.0f, 0.05f, 0.0f, 0.0f, 0.0f, 0.0f);
+            R = makeEye(+1, 23.0f, 26.0f, 16.0f, 0.18f, -14.0f, 0.0f, 0.10f, 0.0f, 0.0f, 3.0f, 5.0f);
+            break;
+
+        case Emotion::Bored:
+            // Полуопущенные веки: плоский верх, скруглённый низ.
+            pair(L, R, 30.0f, 34.0f, 22.0f, 0.40f, 0.0f, 0.0f, 0.04f, 0.0f, 0.0f, 0.0f, 2.0f);
+            break;
+
+        case Emotion::Unimpressed:
+            // Две короткие горизонтальные пилюли.
+            pair(L, R, 27.0f, 19.0f, 15.0f, 0.22f, 0.0f, 0.0f, 0.22f, 0.0f, 0.0f, 0.0f, 2.0f);
+            break;
+
+        case Emotion::Sleepy:
+            // Сонные, провисающие наружу глаза.
+            pair(L, R, 29.0f, 34.0f, 20.0f, 0.42f, 12.0f, 0.0f, 0.26f, 0.0f, 0.0f, 0.0f, 3.0f);
+            break;
+
+        case Emotion::Suspicious:
+            // Прищуренные глаза, чуть сведённые к переносице.
+            pair(L, R, 29.0f, 32.0f, 19.0f, 0.34f, -8.0f, 0.0f, 0.30f, 0.0f, 0.0f, 0.0f, 1.0f);
+            break;
+
+        case Emotion::LookingSide:
+            // Взгляд искоса: оба глаза сдвинуты влево и прищурены.
+            pair(L, R, 29.0f, 34.0f, 20.0f, 0.16f, 4.0f, 0.0f, 0.24f, 0.0f, 0.0f, -14.0f, 0.0f);
+            break;
+
+        case Emotion::Angry:
+            // Скошенные к переносице толстые клинья «\ /».
+            pair(L, R, 30.0f, 34.0f, 15.0f, 0.46f, -26.0f, 0.0f, 0.06f, 0.0f, 0.0f, 0.0f, 2.0f);
+            break;
+
+        case Emotion::Furious:
+            // Увеличенные злые глаза с более сильным наклоном.
+            pair(L, R, 32.0f, 38.0f, 15.0f, 0.50f, -30.0f, 0.0f, 0.04f, 0.0f, 0.0f, 2.0f, 2.0f);
+            break;
+
+        case Emotion::Scared:
+            // Узкие вытянутые вверх глаза, внутренние углы чуть подняты.
+            pair(L, R, 27.0f, 38.0f, 23.0f, 0.08f, 8.0f, 0.0f, 0.16f, 0.0f, 0.0f, 2.0f, -2.0f);
+            break;
+
+        case Emotion::Fear:
+            // Самые большие глаза, внутренние углы сильно подняты.
+            pair(L, R, 33.0f, 42.0f, 26.0f, 0.20f, 22.0f, 0.0f, 0.08f, 0.0f, 0.0f, 3.0f, 0.0f);
+            break;
+
+        case Emotion::Blink:
+            pair(L, R, BASE_HW, BASE_HH, 17.0f, 0.46f, 0.0f, 0.0f, 0.46f, 0.0f, 0.0f, 0.0f, 0.0f);
+            break;
+    }
+}
+
+static bool canBlink(Emotion e)
+{
+    switch (e) {
+        case Emotion::Neutral:
+        case Emotion::Worried:
+        case Emotion::Focused:
+        case Emotion::Surprised:
+        case Emotion::Skeptical:
+        case Emotion::Unimpressed:
+        case Emotion::Scared:
+        case Emotion::Fear:
+        case Emotion::Listening:
+        case Emotion::Speaking:
+            return true;
+        default:
+            return false;
     }
 }
 
@@ -250,27 +385,48 @@ static float currentLid(uint32_t now_ms)
         uint32_t t = now_ms - s.blinkStart;
         return t < 75 ? t / 75.0f : (150 - t) / 75.0f;
     }
-    if (s.cur == Emotion::Sleepy) return 0.6f;
     return 0.0f;
+}
+
+// Плавно закрывает веки при моргании.
+static void applyBlink(EyeCfg& L, EyeCfg& R, float lid)
+{
+    if (lid <= 0.0f) return;
+    if (lid > 1.0f) lid = 1.0f;
+    EyeCfg* eyes[2] = {&L, &R};
+    for (EyeCfg* e : eyes) {
+        e->topY += (0.46f - e->topY) * lid;
+        e->botY += (0.46f - e->botY) * lid;
+        e->topBend *= (1.0f - lid);
+        e->botBend *= (1.0f - lid);
+        e->tanTop *= (1.0f - lid);
+        e->tanBot *= (1.0f - lid);
+    }
 }
 
 void render()
 {
     if (!Display::framebuffer()) return;
-    Display::clear(BLACK);
+    if (!s_shadeReady) buildShade();
 
+    Display::clear(0x0000);
+
+    const float dx = s.lookX * 5.0f;
+    const float dy = s.lookY * 5.0f;
     const float lid = currentLid(s.lastMs);
-    drawOne(s.cur, CX_L, s.lookX, s.lookY, lid);
-    drawOne(s.cur, CX_R, s.lookX, s.lookY, lid);
 
-    // Индикатор активности для ассистента.
-    if (s.cur == Emotion::Listening || s.cur == Emotion::Speaking) {
-        const int bars = s.cur == Emotion::Speaking ? 7 : 4;
-        for (int i = 0; i < bars; ++i) {
-            int h = 4 + ((s.lastMs / 90 + i * 3) % 9);
-            fillRect(96 + i * 7, 205 - h, 4, h, CYAN_D);
-        }
+    EyeCfg L{}, R{};
+    makeFace(s.cur, L, R);
+
+    if (s.cur != Emotion::Blink && canBlink(s.cur)) {
+        applyBlink(L, R, lid);
     }
+
+    L.cx += dx; L.cy += dy;
+    R.cx += dx; R.cy += dy;
+
+    drawEye(L);
+    drawEye(R);
 }
 
 } // namespace Eyes

@@ -11,30 +11,29 @@ static const char* TAG = "eyes_test";
 namespace {
 struct Step { Eyes::Emotion emotion; const char* name; };
 
+// Ровно 21 эмоция из эталонной таблицы, слева направо, сверху вниз.
 const Step kSteps[] = {
     {Eyes::Emotion::Neutral,      "1  Neutral"},
-    {Eyes::Emotion::SquintUp,     "2  Squint up"},
+    {Eyes::Emotion::SquintUp,     "2  Squint (up)"},
     {Eyes::Emotion::Happy,        "3  Happy"},
     {Eyes::Emotion::Rejoicing,    "4  Rejoicing"},
-    {Eyes::Emotion::SquintDown,   "5  Squint down"},
+    {Eyes::Emotion::SquintDown,   "5  Squint (down)"},
     {Eyes::Emotion::SadDown,      "6  Sad (looking down)"},
     {Eyes::Emotion::SadAtYou,     "7  Sad (looking at you)"},
     {Eyes::Emotion::Worried,      "8  Worried"},
-    {Eyes::Emotion::Focused,      "9  Focused"},
+    {Eyes::Emotion::Focused,      "9  Focused / determined"},
     {Eyes::Emotion::Irritated,    "10 Irritated"},
     {Eyes::Emotion::Surprised,    "11 Surprised"},
     {Eyes::Emotion::Skeptical,    "12 Skeptical"},
     {Eyes::Emotion::Bored,        "13 Bored"},
     {Eyes::Emotion::Unimpressed,  "14 Unimpressed"},
-    {Eyes::Emotion::Sleepy,       "15 Sleepy"},
+    {Eyes::Emotion::Sleepy,       "15 Sleepy eyes"},
     {Eyes::Emotion::Suspicious,   "16 Suspicious"},
     {Eyes::Emotion::LookingSide,  "17 Looking sideways"},
     {Eyes::Emotion::Angry,        "18 Angry"},
     {Eyes::Emotion::Furious,      "19 Furious"},
     {Eyes::Emotion::Scared,       "20 Scared"},
     {Eyes::Emotion::Fear,         "21 Fear"},
-    {Eyes::Emotion::Listening,    "22 Listening"},
-    {Eyes::Emotion::Speaking,     "23 Speaking"},
 };
 } // namespace
 
@@ -46,6 +45,7 @@ void runEyesTest()
         return;
     }
     Eyes::init();
+    Eyes::setLook(0.0f, 0.0f);
 
     uint32_t tick = 0;
     size_t i = 0;
@@ -53,7 +53,6 @@ void runEyesTest()
         const Step& step = kSteps[i];
         ESP_LOGI(TAG, "%s", step.name);
         Eyes::setEmotion(step.emotion);
-        Eyes::setLook((i % 2) ? -0.5f : 0.5f, 0.0f); // проверка движения взгляда
 
         for (int f = 0; f < 242; ++f) {              // ~8 с на эмоцию, 30 fps
             tick += 33;

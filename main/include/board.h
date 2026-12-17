@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 // ============================================================
 //  Распиновка по умолчанию. Меняйте здесь под свою плату.
 //  ВАЖНО (ESP32-S3 N16R8 / WROOM-1 с октальной PSRAM):
@@ -22,7 +24,8 @@ constexpr int LCD_SPI_HOST = 1; // SPI1_HOST / SPI2_HOST = 1
 // Некоторые круглые модули имеют сдвиг области вывода.
 constexpr int LCD_XOFF  = 0;
 constexpr int LCD_YOFF  = 0;
-constexpr bool LCD_INVERT = false;
+constexpr bool LCD_INVERT = true;  // модули GC9A01 требуют инверсию (чёрный = чёрный)
+constexpr bool LCD_BGR    = true;  // типовой модуль GC9A01: порядок BGR при подаче RGB565
 constexpr bool LCD_MIRROR_X = false;
 constexpr bool LCD_MIRROR_Y = false;
 

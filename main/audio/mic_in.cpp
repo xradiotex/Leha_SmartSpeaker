@@ -4,6 +4,7 @@
 #include "driver/i2s_std.h"
 #include "driver/i2s_common.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
 
 static const char* TAG = "mic_in";
 
@@ -15,8 +16,7 @@ bool MicIn::init(int sample_rate)
 {
     if (s_rx) return true;
 
-    i2s_chan_config_t chan_cfg = I2S_CHANNEL_CONFIG_DEFAULT(I2S_ROLE_MASTER);
-    chan_cfg.id = I2S_NUM_1;
+    i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_1, I2S_ROLE_MASTER);
     chan_cfg.dma_desc_num = 4;
     chan_cfg.dma_frame_num = 240;
     esp_err_t err = i2s_new_channel(&chan_cfg, nullptr, &s_rx);
@@ -26,7 +26,7 @@ bool MicIn::init(int sample_rate)
     }
 
     i2s_std_config_t std_cfg = {
-        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(sample_rate),
+        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(static_cast<uint32_t>(sample_rate)),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT,
                                                        I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {

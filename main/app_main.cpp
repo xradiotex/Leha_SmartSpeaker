@@ -8,7 +8,6 @@
 #endif
 #include "audio/mic_in.hpp"
 #include "net/wifi.hpp"
-#include "net/wifi_prov.hpp"
 #include "input/button.hpp"
 #include "assistant/assistant.hpp"
 #include "test/eyes_test.hpp"
@@ -17,12 +16,15 @@
 #include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_system.h"
+#include "nvs.h"
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 static const char* TAG = "app";
 
+#ifndef EYES_TEST_MODE
 // Режим работы: умный ассистент или внешний Bluetooth-приёмник.
 enum class Mode { Assistant, Bluetooth };
 static Mode s_mode = Mode::Assistant;
@@ -30,8 +32,14 @@ static Mode s_mode = Mode::Assistant;
 static void onButton(Button::Event event)
 {
     if (event == Button::Event::LongPress) {
-        ESP_LOGW(TAG, "Long press -> WiFi setup");
-        WifiProv::resetAndReboot();   // перезагрузка в режим provisioning
+        ESP_LOGW(TAG, "Long press -> erase WiFi settings and reboot");
+        nvs_handle_t h;
+        if (nvs_open("wifi", NVS_READWRITE, &h) == ESP_OK) {
+            nvs_erase_all(h);
+            nvs_commit(h);
+            nvs_close(h);
+        }
+        esp_restart();
         return;
     }
 
@@ -57,6 +65,7 @@ static void onButton(Button::Event event)
         if (!Wifi::connected()) Wifi::connectStored();
     }
 }
+#endif // EYES_TEST_MODE
 
 extern "C" void app_main(void)
 {
@@ -65,8 +74,7 @@ extern "C" void app_main(void)
 #ifdef EYES_TEST_MODE
     runEyesTest();
     return;
-#endif
-
+#else
     // NVS (нужен WiFi и esp-sr)
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -96,11 +104,8 @@ extern "C" void app_main(void)
     AudioOut::setVolume(board::AUDIO_DEFAULT_VOLUME);
     if (!MicIn::init(board::MIC_SAMPLE_RATE)) ESP_LOGW(TAG, "Mic init failed");
 
-    // --- WiFi: если сеть не настроена — долгое удержание кнопки или первый старт ---
-    if (!WifiProv::isConfigured()) {
-        ESP_LOGI(TAG, "WiFi not configured — starting provisioning");
-        WifiProv::start();       // SoftAP "LEHA-SPEAKER", приложение ESP SoftAP Prov
-    } else if (Wifi::connectStored()) {
+    // --- WiFi: пробуем сохранённые настройки, затем захардкоженные ---
+    if (Wifi::connectStored()) {
         ESP_LOGI(TAG, "Connected, IP=%s", Wifi::ip().c_str());
         // Раскомментируйте, чтобы сразу включить поток:
 #ifdef HAVE_ADF_STREAM
@@ -138,8 +143,7 @@ extern "C" void app_main(void)
 #ifdef HAVE_ADF_STREAM
         playing = playing || AdfStream::running();
 #endif
-        if (s_mode == Mode::Assistant && !playing && !WifiProv::active() &&
-            tick - lastDemo > 4000) {
+        if (s_mode == Mode::Assistant && !playing && tick - lastDemo > 4000) {
             lastDemo = tick;
             static int i = 0;
             i = (i + 1) % (sizeof(demo) / sizeof(demo[0]));
@@ -150,4 +154,5 @@ extern "C" void app_main(void)
         Display::flush();
         vTaskDelay(pdMS_TO_TICKS(33));
     }
+#endif // !EYES_TEST_MODE
 }
