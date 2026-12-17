@@ -3,64 +3,58 @@
 #include "display/eyes.hpp"
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 static const char* TAG = "eyes_test";
 
-namespace {
-struct Step { Eyes::Emotion emotion; const char* name; };
-
-// Ровно 21 эмоция из эталонной таблицы, слева направо, сверху вниз.
-const Step kSteps[] = {
-    {Eyes::Emotion::Neutral,      "1  Neutral"},
-    {Eyes::Emotion::SquintUp,     "2  Squint (up)"},
-    {Eyes::Emotion::Happy,        "3  Happy"},
-    {Eyes::Emotion::Rejoicing,    "4  Rejoicing"},
-    {Eyes::Emotion::SquintDown,   "5  Squint (down)"},
-    {Eyes::Emotion::SadDown,      "6  Sad (looking down)"},
-    {Eyes::Emotion::SadAtYou,     "7  Sad (looking at you)"},
-    {Eyes::Emotion::Worried,      "8  Worried"},
-    {Eyes::Emotion::Focused,      "9  Focused / determined"},
-    {Eyes::Emotion::Irritated,    "10 Irritated"},
-    {Eyes::Emotion::Surprised,    "11 Surprised"},
-    {Eyes::Emotion::Skeptical,    "12 Skeptical"},
-    {Eyes::Emotion::Bored,        "13 Bored"},
-    {Eyes::Emotion::Unimpressed,  "14 Unimpressed"},
-    {Eyes::Emotion::Sleepy,       "15 Sleepy eyes"},
-    {Eyes::Emotion::Suspicious,   "16 Suspicious"},
-    {Eyes::Emotion::LookingSide,  "17 Looking sideways"},
-    {Eyes::Emotion::Angry,        "18 Angry"},
-    {Eyes::Emotion::Furious,      "19 Furious"},
-    {Eyes::Emotion::Scared,       "20 Scared"},
-    {Eyes::Emotion::Fear,         "21 Fear"},
-};
-} // namespace
+static uint32_t msNow()
+{
+    return static_cast<uint32_t>(esp_timer_get_time() / 1000);
+}
 
 void runEyesTest()
 {
-    ESP_LOGI(TAG, "=== EYES TEST: GC9A01 240x240 ===");
+    const uint8_t count = Eyes::animationCount();
+    ESP_LOGI(TAG, "=== EYES TEST v2.0: %u Cozmo animations x %u ms ===",
+             static_cast<unsigned>(count),
+             static_cast<unsigned>(Eyes::ANIM_DURATION_MS));
     if (!Display::init()) {
         ESP_LOGE(TAG, "Display init FAILED — check SCL=12, SDA=11, CS=10, DC=9, RST=8, BL=7, VCC=3.3V");
         return;
     }
     Eyes::init();
-    Eyes::setLook(0.0f, 0.0f);
 
-    uint32_t tick = 0;
-    size_t i = 0;
+    uint8_t idx = 0;
     while (true) {
-        const Step& step = kSteps[i];
-        ESP_LOGI(TAG, "%s", step.name);
-        Eyes::setEmotion(step.emotion);
+        const uint32_t start = msNow();
+        Eyes::setAnimation(idx);
+        ESP_LOGI(TAG, "%u/%u  %s  (%u ms)",
+                 static_cast<unsigned>(idx) + 1U, static_cast<unsigned>(count),
+                 Eyes::animationName(idx),
+                 static_cast<unsigned>(Eyes::ANIM_DURATION_MS));
 
-        for (int f = 0; f < 242; ++f) {              // ~8 с на эмоцию, 30 fps
-            tick += 33;
-            Eyes::tick(tick);
+        uint32_t nextFrame = start;
+        while (true) {
+            const uint32_t now = msNow();
+            if (now - start >= Eyes::ANIM_DURATION_MS) break;
+
+            Eyes::tick(now);
             Eyes::render();
             Display::flush();
-            vTaskDelay(pdMS_TO_TICKS(33));
+
+            const uint32_t after = msNow();
+            if (after - start >= Eyes::ANIM_DURATION_MS) break;
+
+            // Держим ровно 30 fps: 33 мс на кадр; если отстали — не копим долг.
+            nextFrame += 33;
+            const uint32_t cur = msNow();
+            if (static_cast<int32_t>(nextFrame - cur) < 0) nextFrame = cur;
+            if (nextFrame > cur) {
+                vTaskDelay(pdMS_TO_TICKS(nextFrame - cur));
+            }
         }
-        i = (i + 1) % (sizeof(kSteps) / sizeof(kSteps[0]));
+        idx = static_cast<uint8_t>((idx + 1U) % count);
     }
 }

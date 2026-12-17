@@ -32,11 +32,22 @@ enum class Emotion {
     Blink             // внутреннее состояние моргания
 };
 
+// Длительность одной анимации Cozmo (v2).
+static constexpr uint16_t ANIM_DURATION_MS = 3000;
+
 void init();
+
+// Статичная эмоция (v1 API, используется ассистентом).
 void setEmotion(Emotion e);
 Emotion emotion();
 
-// Направление взгляда: -1..1 по каждой оси.
+// Анимированные эмоции/реакции Cozmo (v2): 80 состояний по 3 секунды.
+void setAnimation(uint8_t index);
+uint8_t animation();
+uint8_t animationCount();
+const char* animationName(uint8_t index);
+
+// Направление взгляда: -1..1 по каждой оси (статичный режим).
 void setLook(float x, float y);
 
 void blink();
