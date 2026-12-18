@@ -27,8 +27,14 @@ void buttonTask(void*)
     uint32_t pressStart = 0;
     bool longSent = false;
 
+    // Двойной клик: после отпускания ждём 320 мс второе нажатие.
+    bool pendingClick = false;
+    uint32_t pendingClickAt = 0;
+    bool secondPress = false;
+
     constexpr uint32_t DEBOUNCE_MS = 30;
     constexpr uint32_t TICK_MS = 10;
+    constexpr uint32_t DOUBLE_CLICK_MS = 320;
 
     while (true) {
         const uint32_t now = xTaskGetTickCount() * portTICK_PERIOD_MS;
@@ -44,14 +50,36 @@ void buttonTask(void*)
             if (stablePressed) {
                 pressStart = now;
                 longSent = false;
-            } else if (!longSent) {
-                if (s_handler) s_handler(Button::Event::ShortPress);
+                // Второе нажатие в пределах окна — это двойной клик.
+                if (pendingClick && (now - pendingClickAt) <= DOUBLE_CLICK_MS + TICK_MS) {
+                    pendingClick = false;
+                    secondPress = true;
+                }
+            } else {
+                if (!longSent) {
+                    if (secondPress) {
+                        secondPress = false;
+                        if (s_handler) s_handler(Button::Event::DoubleClick);
+                    } else {
+                        pendingClick = true;
+                        pendingClickAt = now;
+                    }
+                } else {
+                    secondPress = false;
+                }
             }
+        }
+
+        if (pendingClick && !stablePressed && !rawPressed &&
+            (now - pendingClickAt) >= DOUBLE_CLICK_MS) {
+            pendingClick = false;
+            if (s_handler) s_handler(Button::Event::ShortPress);
         }
 
         if (stablePressed && !longSent &&
             (now - pressStart) >= board::BUTTON_LONG_PRESS_MS) {
             longSent = true;
+            pendingClick = false;
             if (s_handler) s_handler(Button::Event::LongPress);
         }
 
@@ -64,6 +92,6 @@ void Button::init(int gpio, Handler handler)
 {
     (void)gpio; // пин задаётся в board.h
     s_handler = handler;
-    xTaskCreate(buttonTask, "button", 2048, nullptr, 3, nullptr);
+    xTaskCreate(buttonTask, "button", 4096, nullptr, 3, nullptr);
     ESP_LOGI(TAG, "Button ready (GPIO %d)", board::BUTTON_PIN);
 }

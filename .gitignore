@@ -4,11 +4,15 @@
 .piolibdeps/
 build/
 sdkconfig
+sdkconfig.*
+!sdkconfig.defaults
 sdkconfig.old
 compile_commands.json
 *.bin
 *.elf
 *.map
+# локальные секреты (Wi-Fi, ключи API)
+main/include/secrets.h
 *.pyc
 __pycache__/
 

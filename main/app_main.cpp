@@ -6,21 +6,29 @@
 #ifdef HAVE_ADF_STREAM
 #include "audio/adf_stream.hpp"
 #endif
-#include "audio/mic_in.hpp"
+#include "audio/sound_locator.hpp"
+#include "audio/mp3_player.hpp"
 #include "net/wifi.hpp"
 #include "input/button.hpp"
 #include "assistant/assistant.hpp"
 #include "test/eyes_test.hpp"
+#ifndef EYES_TEST_MODE
+#include "brain/brain.hpp"
+#include "companion/companion.hpp"
+#endif
 
 #include "nvs_flash.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "nvs.h"
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+
+#include <cstring>
 
 static const char* TAG = "app";
 
@@ -29,40 +37,67 @@ static const char* TAG = "app";
 enum class Mode { Assistant, Bluetooth };
 static Mode s_mode = Mode::Assistant;
 
+static bool connectWifi()
+{
+    if (Wifi::connected()) return true;
+    if (Wifi::connectStored(8000)) return true;
+    const char* ssid = WIFI_SSID;
+    const char* pass = WIFI_PASSWORD;
+    if (ssid && ssid[0] && std::strcmp(ssid, "YOUR_WIFI_SSID") != 0) {
+        return Wifi::connect(ssid, pass ? pass : "", 15000);
+    }
+    ESP_LOGW(TAG, "WiFi not configured: fill WIFI_SSID/WIFI_PASSWORD in secrets.h");
+    return false;
+}
+
 static void onButton(Button::Event event)
 {
     if (event == Button::Event::LongPress) {
         ESP_LOGW(TAG, "Long press -> erase WiFi settings and reboot");
-        nvs_handle_t h;
-        if (nvs_open("wifi", NVS_READWRITE, &h) == ESP_OK) {
-            nvs_erase_all(h);
-            nvs_commit(h);
-            nvs_close(h);
+        Wifi::clearStored();
+        // Дополнительно чистим NVS-неймспейсы (свой "wifi" и WiFi-драйвера).
+        const char* namespaces[] = {"wifi", "nvs.net80211"};
+        for (const char* ns : namespaces) {
+            nvs_handle_t h;
+            if (nvs_open(ns, NVS_READWRITE, &h) == ESP_OK) {
+                nvs_erase_all(h);
+                nvs_commit(h);
+                nvs_close(h);
+            }
         }
         esp_restart();
         return;
     }
 
-    // Короткое нажатие — переключение источника звука.
-    if (s_mode == Mode::Assistant) {
-        s_mode = Mode::Bluetooth;
-        ESP_LOGI(TAG, "Mode: Bluetooth (external receiver)");
-        HttpStream::stop();
+    if (event == Button::Event::ShortPress) {
+        // Короткое нажатие — начать разговор (или прервать музыку).
+        if (s_mode == Mode::Assistant) Companion::triggerManual();
+        return;
+    }
+
+    if (event == Button::Event::DoubleClick) {
+        // Двойной клик — переключение источника звука.
+        if (s_mode == Mode::Assistant) {
+            s_mode = Mode::Bluetooth;
+            ESP_LOGI(TAG, "Mode: Bluetooth (external receiver)");
+            HttpStream::stop();
 #ifdef HAVE_ADF_STREAM
-        AdfStream::stop();
+            AdfStream::stop();
 #endif
-        Assistant::stop();
-        AudioOut::mute(true);
-        gpio_set_level(static_cast<gpio_num_t>(board::DAC_XSMT_PIN), 0); // XSMT: mute ЦАП
-        Eyes::setEmotion(Eyes::Emotion::Listening);
-    } else {
-        s_mode = Mode::Assistant;
-        ESP_LOGI(TAG, "Mode: Smart assistant");
-        gpio_set_level(static_cast<gpio_num_t>(board::DAC_XSMT_PIN), 1); // XSMT: звук включён
-        AudioOut::mute(false);
-        Assistant::start();
-        Eyes::setEmotion(Eyes::Emotion::Neutral);
-        if (!Wifi::connected()) Wifi::connectStored();
+            Assistant::stop();
+            Mp3Player::stop();
+            AudioOut::mute(true);
+            gpio_set_level(static_cast<gpio_num_t>(board::DAC_XSMT_PIN), 0); // XSMT: mute ЦАП
+            Brain::setPhase(Brain::Phase::Idle);
+        } else {
+            s_mode = Mode::Assistant;
+            ESP_LOGI(TAG, "Mode: Smart assistant");
+            gpio_set_level(static_cast<gpio_num_t>(board::DAC_XSMT_PIN), 1); // XSMT: звук включён
+            AudioOut::mute(false);
+            Assistant::start();
+            Brain::setPhase(Brain::Phase::Idle);
+            if (!Wifi::connected()) connectWifi();
+        }
     }
 }
 #endif // EYES_TEST_MODE
@@ -75,7 +110,7 @@ extern "C" void app_main(void)
     runEyesTest();
     return;
 #else
-    // NVS (нужен WiFi и esp-sr)
+    // NVS (нужен WiFi и сохранение характера)
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
@@ -102,54 +137,34 @@ extern "C" void app_main(void)
     if (!AudioOut::init(board::AUDIO_SAMPLE_RATE)) ESP_LOGW(TAG, "Audio out init failed");
     // XH-A232 (TPA3110D2): стартуем с безопасного уровня, проверить GAIN=20 дБ.
     AudioOut::setVolume(board::AUDIO_DEFAULT_VOLUME);
-    if (!MicIn::init(board::MIC_SAMPLE_RATE)) ESP_LOGW(TAG, "Mic init failed");
+    if (!SoundLocator::begin(board::MIC_SAMPLE_RATE)) ESP_LOGW(TAG, "Mic init failed");
 
-    // --- WiFi: пробуем сохранённые настройки, затем захардкоженные ---
-    if (Wifi::connectStored()) {
+    // --- Характер (NVS) ---
+    Brain::init();
+    Brain::applyToEyes(static_cast<uint32_t>(esp_timer_get_time() / 1000));
+
+    // --- WiFi: сначала сохранённые в NVS, затем WIFI_SSID/WIFI_PASSWORD из secrets.h ---
+    if (connectWifi()) {
         ESP_LOGI(TAG, "Connected, IP=%s", Wifi::ip().c_str());
-        // Раскомментируйте, чтобы сразу включить поток:
-#ifdef HAVE_ADF_STREAM
-        // AdfStream::start(MP3_STREAM_URL);
-#else
-        // HttpStream::start(STREAM_URL);
-#endif
     } else {
         ESP_LOGW(TAG, "WiFi unavailable — работаем офлайн");
     }
 
+    Mp3Player::start();
     Assistant::start();
     Button::init(board::BUTTON_PIN, onButton);
 
     // --- Главный цикл отрисовки (~30 fps) ---
-    static const Eyes::Emotion demo[] = {
-        Eyes::Emotion::Neutral, Eyes::Emotion::Happy, Eyes::Emotion::Rejoicing,
-        Eyes::Emotion::SquintUp, Eyes::Emotion::SquintDown, Eyes::Emotion::SadDown,
-        Eyes::Emotion::SadAtYou, Eyes::Emotion::Worried, Eyes::Emotion::Focused,
-        Eyes::Emotion::Irritated, Eyes::Emotion::Surprised, Eyes::Emotion::Skeptical,
-        Eyes::Emotion::Bored, Eyes::Emotion::Unimpressed, Eyes::Emotion::Sleepy,
-        Eyes::Emotion::Suspicious, Eyes::Emotion::LookingSide, Eyes::Emotion::Angry,
-        Eyes::Emotion::Furious, Eyes::Emotion::Scared, Eyes::Emotion::Fear,
-        Eyes::Emotion::Listening
-    };
-    uint32_t tick = 0;
-    uint32_t lastDemo = 0;
-
     while (true) {
-        tick += 33;
-        Eyes::tick(tick);
+        const uint32_t now = static_cast<uint32_t>(esp_timer_get_time() / 1000);
 
-        // Демо-цикл эмоций, пока нет активного потока/ассистента.
-        bool playing = HttpStream::running();
-#ifdef HAVE_ADF_STREAM
-        playing = playing || AdfStream::running();
-#endif
-        if (s_mode == Mode::Assistant && !playing && tick - lastDemo > 4000) {
-            lastDemo = tick;
-            static int i = 0;
-            i = (i + 1) % (sizeof(demo) / sizeof(demo[0]));
-            Eyes::setEmotion(demo[i]);
-        }
+        // Направление на источник звука (стерео-микрофоны) -> взгляд и эмоции.
+        const bool voice = SoundLocator::voiceActive();
+        Brain::onSound(SoundLocator::pan(), SoundLocator::levelDb(), voice, now);
 
+        Brain::tick(now);
+        Brain::applyToEyes(now);
+        Eyes::tick(now);
         Eyes::render();
         Display::flush();
         vTaskDelay(pdMS_TO_TICKS(33));

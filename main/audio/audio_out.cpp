@@ -93,3 +93,50 @@ size_t AudioOut::write(const uint8_t* pcm, size_t len, uint32_t timeout_ms)
 void AudioOut::setVolume(float v) { s_vol = std::clamp(v, 0.0f, 1.0f); }
 void AudioOut::mute(bool m) { s_muted = m; }
 int AudioOut::sampleRate() { return s_rate; }
+
+namespace {
+double s_phase = 0.0;
+}
+
+void AudioOut::resetResampler() { s_phase = 0.0; }
+
+void AudioOut::playPcm(const int16_t* pcm, size_t frames, int channels,
+                       int sample_rate, float gain)
+{
+    if (!s_tx || s_muted || !pcm || frames == 0 || sample_rate <= 0) return;
+    const double step = static_cast<double>(sample_rate) / static_cast<double>(s_rate);
+    int16_t chunk[480 * 2];
+    size_t cnt = 0;
+    size_t i = 0;
+    while (true) {
+        const size_t idx = static_cast<size_t>(s_phase);
+        if (idx >= frames) break;
+        float l, r;
+        if (channels == 1) {
+            l = r = static_cast<float>(pcm[idx]) * gain;
+        } else {
+            l = static_cast<float>(pcm[idx * 2]) * gain;
+            r = static_cast<float>(pcm[idx * 2 + 1]) * gain;
+        }
+        chunk[cnt * 2] = static_cast<int16_t>(std::clamp(l, -32768.0f, 32767.0f));
+        chunk[cnt * 2 + 1] = static_cast<int16_t>(std::clamp(r, -32768.0f, 32767.0f));
+        ++cnt;
+        if (cnt == 480) {
+            AudioOut::write(reinterpret_cast<const uint8_t*>(chunk),
+                            cnt * 2 * sizeof(int16_t), 2000);
+            cnt = 0;
+        }
+        s_phase += step;
+        ++i;
+        if (i > 10000000U) break; // защита от зависания
+    }
+    if (s_phase >= static_cast<double>(frames)) {
+        s_phase -= static_cast<double>(frames);
+    } else {
+        s_phase = 0.0;
+    }
+    if (cnt) {
+        AudioOut::write(reinterpret_cast<const uint8_t*>(chunk),
+                        cnt * 2 * sizeof(int16_t), 2000);
+    }
+}

@@ -46,6 +46,7 @@ void setAnimation(uint8_t index);
 uint8_t animation();
 uint8_t animationCount();
 const char* animationName(uint8_t index);
+uint8_t findAnimation(const char* name); // 255, если не найдено
 
 // Направление взгляда: -1..1 по каждой оси (статичный режим).
 void setLook(float x, float y);

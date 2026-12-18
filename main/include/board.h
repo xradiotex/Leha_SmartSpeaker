@@ -2,6 +2,12 @@
 
 #include <cstdint>
 
+#if defined(__has_include)
+#  if __has_include("secrets.h")
+#    include "secrets.h"
+#  endif
+#endif
+
 // ============================================================
 //  Распиновка по умолчанию. Меняйте здесь под свою плату.
 //  ВАЖНО (ESP32-S3 N16R8 / WROOM-1 с октальной PSRAM):
@@ -58,6 +64,7 @@ constexpr uint32_t BUTTON_LONG_PRESS_MS = 1500;
 constexpr int DAC_XSMT_PIN = 22;
 
 // --- WiFi provisioning (SoftAP, приложение ESP SoftAP Prov) ---
+// Legacy-константы: текущая прошивка SoftAP-provisioning не использует.
 #define PROV_AP_NAME "LEHA-SPEAKER"
 #define PROV_AP_PASS "leha1234"   // минимум 8 символов
 #define PROV_POP     "leha2026"
@@ -81,18 +88,64 @@ constexpr float BATT_MAX_V   = 12.6f;  // полностью заряженна�
 constexpr float BATT_NOM_V   = 11.1f;
 constexpr float BATT_MIN_V   = 9.0f;   // ниже — пора на зарядку
 
-// --- WiFi: заполните своими данными или переопределите в sdkconfig ---
+// ============================================================
+//  WiFi / секреты: по умолчанию — в main/include/secrets.h
+//  (если secrets.h отсутствует, используются значения ниже).
+// ============================================================
+// Пример интернет-потока (замените на свой радио-URL / WAV).
+// Парсер в http_stream.cpp умеет WAV/PCM и сообщает про MP3/AAC.
+#ifndef STREAM_URL
+#define STREAM_URL "http://example.com/stream.wav"
+#endif
+
+// --- Значения по умолчанию для секретов (переопределяются в secrets.h) ---
 #ifndef WIFI_SSID
 #define WIFI_SSID "YOUR_WIFI_SSID"
 #endif
 #ifndef WIFI_PASSWORD
 #define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
 #endif
-
-// Пример интернет-потока (замените на свой радио-URL / WAV).
-// Парсер в http_stream.cpp умеет WAV/PCM и сообщает про MP3/AAC.
-#ifndef STREAM_URL
-#define STREAM_URL "http://example.com/stream.wav"
+#ifndef GEMINI_API_KEY
+#define GEMINI_API_KEY ""
+#endif
+#ifndef GEMINI_MODEL
+#define GEMINI_MODEL "gemini-3.5-flash-lite"
+#endif
+#ifndef GEMINI_TTS_MODEL
+#define GEMINI_TTS_MODEL "gemini-3.8-flash-lite-tts"
+#endif
+#ifndef GEMINI_TTS_VOICE
+#define GEMINI_TTS_VOICE "Kore"
+#endif
+#ifndef GEMINI_USE_SEARCH
+#define GEMINI_USE_SEARCH 1
+#endif
+#ifndef ENABLE_AI
+#define ENABLE_AI 1
+#endif
+#ifndef TTS_ENABLED
+#define TTS_ENABLED 1
+#endif
+#ifndef TIMEZONE_STR
+#define TIMEZONE_STR "MSK-3"
+#endif
+#ifndef GEO_MANUAL
+#define GEO_MANUAL 0
+#endif
+#ifndef GEO_LAT
+#define GEO_LAT 55.7558f
+#endif
+#ifndef GEO_LON
+#define GEO_LON 37.6173f
+#endif
+#ifndef GEO_CITY
+#define GEO_CITY ""
+#endif
+#ifndef VOICE_THRESHOLD_DB
+#define VOICE_THRESHOLD_DB -60.0f
+#endif
+#ifndef LOUD_THRESHOLD_DB
+#define LOUD_THRESHOLD_DB -35.0f
 #endif
 
 // Для MP3/AAC-потока (esp-adf, фаза 3).

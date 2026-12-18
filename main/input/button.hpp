@@ -2,10 +2,10 @@
 
 #include <cstdint>
 
-// Одна кнопка: короткое нажатие / долгое удержание.
+// Кнопка: короткое нажатие / двойной клик / долгое удержание.
 namespace Button {
 
-enum class Event { ShortPress, LongPress };
+enum class Event { ShortPress, DoubleClick, LongPress };
 using Handler = void (*)(Event);
 
 void init(int gpio, Handler handler);

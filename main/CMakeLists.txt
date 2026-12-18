@@ -5,10 +5,20 @@ set(APP_SRCS
     "audio/audio_out.cpp"
     "audio/http_stream.cpp"
     "audio/mic_in.cpp"
+    "audio/sound_locator.cpp"
+    "audio/mp3_player.cpp"
+    "audio/minimp3_impl.cpp"
     "input/button.cpp"
     "net/wifi.cpp"
+    "net/http_util.cpp"
+    "net/weather.cpp"
+    "music/hitmo.cpp"
+    "brain/brain.cpp"
+    "ai/gemini.cpp"
+    "companion/companion.cpp"
     "assistant/assistant.cpp"
     "test/eyes_test.cpp"
+    "third_party/cJSON.c"
 )
 
 set(APP_REQS
@@ -21,6 +31,9 @@ set(APP_REQS
     esp_http_client
     esp_driver_gpio
     nvs_flash
+    mbedtls
+    lwip
+    esp_netif
 )
 
 # Если подключён esp-adf — добавляем MP3/AAC-плеер и макрос HAVE_ADF_STREAM.
@@ -31,7 +44,7 @@ endif()
 
 idf_component_register(
     SRCS ${APP_SRCS}
-    INCLUDE_DIRS "." "include"
+    INCLUDE_DIRS "." "include" "third_party"
     REQUIRES ${APP_REQS}
 )
 

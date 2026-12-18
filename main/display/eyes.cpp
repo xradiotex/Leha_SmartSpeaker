@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 namespace Eyes {
 
@@ -323,6 +324,15 @@ const char* animationName(uint8_t index)
     return AnimData::kAnims[index].name;
 }
 
+uint8_t findAnimation(const char* name)
+{
+    if (!name) return 255;
+    for (uint8_t i = 0; i < AnimData::kAnimCount; ++i) {
+        if (std::strcmp(AnimData::kAnims[i].name, name) == 0) return i;
+    }
+    return 255;
+}
+
 void setLook(float x, float y)
 {
     s.lookTargetX = x < -1.0f ? -1.0f : (x > 1.0f ? 1.0f : x);
@@ -405,8 +415,8 @@ void render()
         k.expr = s.expr;
         k.fsx = 1.0f;
         k.fsy = 1.0f;
-        k.lookX = s.lookX * 6.0f;
-        k.lookY = s.lookY * 6.0f;
+        k.lookX = 0.0f;
+        k.lookY = 0.0f;
         if (s.blinking) {
             const uint32_t t = s.lastMs - s.blinkStart;
             k.blink = t < 75U ? static_cast<float>(t) / 75.0f
@@ -414,6 +424,15 @@ void render()
             if (k.blink < 0.0f) k.blink = 0.0f;
         }
         expandKey(k, pose);
+    }
+
+    // Взгляд в сторону источника звука (работает и в анимациях, и в статике):
+    // сдвигаем оба глаза по X/Y, сохраняя эмоцию из анимации.
+    const float gazeX = s.lookX * 9.0f;
+    const float gazeY = s.lookY * 5.0f;
+    if (gazeX != 0.0f || gazeY != 0.0f) {
+        pose[0].cx += gazeX; pose[0].cy += gazeY;
+        pose[1].cx += gazeX; pose[1].cy += gazeY;
     }
 
     drawEye(toCfg(pose[0]));

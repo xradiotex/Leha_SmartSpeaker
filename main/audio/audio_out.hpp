@@ -12,4 +12,10 @@ public:
     static void setVolume(float v);   // 0..1
     static void mute(bool m);
     static int sampleRate();
+
+    // Проигрывание PCM16 с ресемплингом в частоту I2S (48 кГц) и
+    // дублированием моно в стерео. Блокирующая функция (пишет в I2S).
+    static void resetResampler();
+    static void playPcm(const int16_t* pcm, size_t frames, int channels,
+                        int sample_rate, float gain = 1.0f);
 };
